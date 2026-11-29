@@ -529,19 +529,23 @@ const deviceOf = (uid) => `${uid}Phone0000000000000000`.slice(0, 22);
 function writeMark(db, studentId, sessionId, deviceId, document) {
   const ref = doc(db, 'attendance', `${sessionId}_${studentId}`);
   const claim = doc(db, 'sessions', sessionId, 'devices', deviceId);
+  // One write when all is well; the reads only explain a refusal.
   return runTransaction(db, async (tx) => {
-    if ((await tx.get(ref)).exists()) {
+    tx.set(ref, document);
+    tx.set(claim, build('sessions.devices', { studentId }));
+    return 'MARKED';
+  }).catch(async (error) => {
+    if (error.code !== 'permission-denied') {
+      throw error;
+    }
+    if ((await getDoc(ref)).exists()) {
       return 'ALREADY_MARKED';
     }
-    const claimed = await tx.get(claim);
-    if (claimed.exists() && claimed.data().studentId !== studentId) {
+    const claimed = await getDoc(claim).catch(() => null);
+    if (claimed && claimed.exists() && claimed.data().studentId !== studentId) {
       return 'DEVICE_USED';
     }
-    tx.set(ref, document);
-    if (!claimed.exists()) {
-      tx.set(claim, build('sessions.devices', { studentId }));
-    }
-    return 'MARKED';
+    throw error;
   });
 }
 

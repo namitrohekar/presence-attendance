@@ -88,6 +88,16 @@ public final class FusedLocationSource implements LocationSource {
                         .build(),
                 ContextCompat.getMainExecutor(context),
                 updates);
+        // The phone's last fix, at once: if it is recent and accurate enough, the scan needs no
+        // wait for a new one. The scan decides whether it is usable.
+        client.getLastLocation()
+                .addOnSuccessListener(
+                        ContextCompat.getMainExecutor(context),
+                        last -> {
+                            if (last != null && last.hasAccuracy()) {
+                                listener.accept(toFix(last));
+                            }
+                        });
         return () -> client.removeLocationUpdates(updates);
     }
 

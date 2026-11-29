@@ -13,6 +13,7 @@ import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.Source;
 import com.presence.attendance.attendance.domain.AttendanceRecord;
 import com.presence.attendance.attendance.domain.AttendanceRepository;
 import com.presence.attendance.attendance.domain.CourseCount;
@@ -249,35 +250,61 @@ public final class FirestoreAttendanceRepository implements AttendanceRepository
                     }
                 };
         mainHandler.postDelayed(timeout, budgetMs);
-        // A transaction, not a plain set: offline it fails instead of being silently queued.
-        firestore
-                .runTransaction(transaction -> {
-                    if (transaction.get(ref).exists()) {
-                        return MarkResult.ALREADY_MARKED;
-                    }
-                    final DocumentSnapshot claimed = transaction.get(claim);
-                    if (claimed.exists()
-                            && !studentId.equals(AttendanceMappers.claimedBy(claimed))) {
-                        // Read only to say why. The rules refuse it regardless.
-                        return MarkResult.DEVICE_USED;
-                    }
-                    transaction.set(ref, document);
-                    if (!claimed.exists()) {
-                        transaction.set(claim, AttendanceMappers.deviceClaim(studentId));
-                    }
-                    return MarkResult.MARKED;
-                })
-                .addOnCompleteListener(task -> {
+        final Callback<MarkResult> deliver =
+                outcome -> {
                     if (answered[0]) {
                         return;
                     }
                     answered[0] = true;
                     mainHandler.removeCallbacks(timeout);
-                    callback.onResult(
-                            task.isSuccessful()
-                                    ? Outcome.success(task.getResult())
-                                    : Outcome.failure(
-                                            FirebaseErrors.toAppError(task.getException())));
+                    callback.onResult(outcome);
+                };
+        // One round trip when all is well: a transaction with no reads commits in a single call,
+        // and, unlike a plain set, fails offline instead of being silently queued. The mark and
+        // the claim on this phone go together; the rules check both.
+        firestore
+                .runTransaction(transaction -> {
+                    transaction.set(ref, document);
+                    transaction.set(claim, AttendanceMappers.deviceClaim(studentId));
+                    return MarkResult.MARKED;
+                })
+                .addOnCompleteListener(task -> {
+                    if (task.isSuccessful()) {
+                        deliver.onResult(Outcome.success(MarkResult.MARKED));
+                        return;
+                    }
+                    final AppError error = FirebaseErrors.toAppError(task.getException());
+                    if (error == AppError.PERMISSION_DENIED) {
+                        explainDenial(ref, claim, studentId, deliver);
+                    } else {
+                        deliver.onResult(Outcome.failure(error));
+                    }
+                });
+    }
+
+    /**
+     * The rules refused the mark. Only now are the record and the phone's claim read, to say why:
+     * already marked, or this phone marked someone else. Otherwise the denial is passed on, and the
+     * scan decides what it means (usually a code that expired on its way).
+     */
+    private void explainDenial(
+            @NonNull DocumentReference ref,
+            @NonNull DocumentReference claim,
+            @NonNull String studentId,
+            @NonNull Callback<MarkResult> deliver) {
+        final Task<DocumentSnapshot> record = ref.get(Source.SERVER);
+        final Task<DocumentSnapshot> phone = claim.get(Source.SERVER);
+        Tasks.whenAllComplete(record, phone)
+                .addOnCompleteListener(done -> {
+                    if (record.isSuccessful() && record.getResult().exists()) {
+                        deliver.onResult(Outcome.success(MarkResult.ALREADY_MARKED));
+                    } else if (phone.isSuccessful()
+                            && phone.getResult().exists()
+                            && !studentId.equals(AttendanceMappers.claimedBy(phone.getResult()))) {
+                        deliver.onResult(Outcome.success(MarkResult.DEVICE_USED));
+                    } else {
+                        deliver.onResult(Outcome.failure(AppError.PERMISSION_DENIED));
+                    }
                 });
     }
 

@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule;
 import com.presence.attendance.attendance.domain.AttendanceRecord;
 import com.presence.attendance.core.AppError;
+import com.presence.attendance.core.Constants;
 import com.presence.attendance.core.Outcome;
 import com.presence.attendance.course.domain.Member;
 import com.presence.attendance.session.domain.Geofence;
@@ -102,15 +103,15 @@ public final class LiveSessionViewModelTest {
         assertNull(state().qrText);
         sessions.answerToken(true);
         assertEquals(QrPayload.build(SESSION_ID, sessions.tokens.get(0)), state().qrText);
-        assertEquals(12_000, state().rotatesAtElapsedMs);
+        assertEquals(Constants.ROTATION_S * 1000L, state().rotatesAtElapsedMs);
     }
 
     @Test
-    public void theQrRotatesEveryTwelveSeconds() {
+    public void theQrRotatesEveryEightSeconds() {
         open();
         viewModel.onVisible();
         sessions.answerToken(true);
-        time.advance(12_000);
+        time.advance(Constants.ROTATION_S * 1000L);
         assertEquals(2, sessions.tokens.size());
         sessions.answerToken(true);
         assertEquals(QrPayload.build(SESSION_ID, sessions.tokens.get(1)), state().qrText);
@@ -121,20 +122,20 @@ public final class LiveSessionViewModelTest {
         open();
         viewModel.onVisible();
         sessions.answerToken(true);
-        time.advance(12_000);
+        time.advance(Constants.ROTATION_S * 1000L);
         sessions.answerToken(false);
         assertTrue(state().reconnecting);
         assertEquals(
                 "the old code is still valid",
                 QrPayload.build(SESSION_ID, sessions.tokens.get(0)),
                 state().qrText);
-        while (time.now < 20_000) {
+        while (time.now < Constants.TOKEN_VALIDITY_S * 1000L) {
             time.advance(2_000);
             if (!sessions.pendingTokens.isEmpty()) {
                 sessions.answerToken(false);
             }
         }
-        assertNull("blank once the token is 20 s old", state().qrText);
+        assertNull("blank once the token is no longer accepted", state().qrText);
         assertTrue(state().reconnecting);
     }
 

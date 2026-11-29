@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.Size;
 import android.view.View;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -20,6 +21,9 @@ import androidx.camera.core.ExperimentalGetImage;
 import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.ImageProxy;
 import androidx.camera.core.Preview;
+import androidx.camera.core.ZoomState;
+import androidx.camera.core.resolutionselector.ResolutionSelector;
+import androidx.camera.core.resolutionselector.ResolutionStrategy;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
@@ -31,6 +35,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import com.google.mlkit.vision.barcode.BarcodeScanner;
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions;
 import com.google.mlkit.vision.barcode.BarcodeScanning;
+import com.google.mlkit.vision.barcode.ZoomSuggestionOptions;
 import com.google.mlkit.vision.barcode.common.Barcode;
 import com.google.mlkit.vision.common.InputImage;
 import com.presence.attendance.PresenceApp;
@@ -65,6 +70,8 @@ public final class ScanFragment extends Fragment {
     @Nullable private BarcodeScanner scanner;
     @Nullable private ImageAnalysis analysis;
     @Nullable private Camera camera;
+
+    private static final Size ANALYSIS_SIZE = new Size(1280, 720);
     @Nullable private Runnable stopLocation;
     private boolean torchOn;
 
@@ -101,11 +108,6 @@ public final class ScanFragment extends Fragment {
                                                 System::currentTimeMillis)))
                         .get(ScanViewModel.class);
 
-        scanner =
-                BarcodeScanning.getClient(
-                        new BarcodeScannerOptions.Builder()
-                                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                                .build());
         bound.scanClose.setOnClickListener(v -> close());
         bound.scanPermissionClose.setOnClickListener(v -> close());
         bound.scanTorch.setOnClickListener(v -> toggleTorch());
@@ -199,10 +201,19 @@ public final class ScanFragment extends Fragment {
             @NonNull Executor mainExecutor) {
         final Preview preview = new Preview.Builder().build();
         preview.setSurfaceProvider(bound.scanPreview.getSurfaceProvider());
-        // Only the newest frame is kept, so a slow decode never builds a backlog.
+        // Only the newest frame is kept, so a slow decode never builds a backlog. 720p rather
+        // than the default 480p: a code on a projector across the room still has enough pixels.
         final ImageAnalysis frames =
                 new ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setResolutionSelector(
+                                new ResolutionSelector.Builder()
+                                        .setResolutionStrategy(
+                                                new ResolutionStrategy(
+                                                        ANALYSIS_SIZE,
+                                                        ResolutionStrategy
+                                                                .FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                                        .build())
                         .build();
         frames.setAnalyzer(mainExecutor, this::analyze);
         analysis = frames;
@@ -213,8 +224,35 @@ public final class ScanFragment extends Fragment {
                         CameraSelector.DEFAULT_BACK_CAMERA,
                         preview,
                         frames);
+        scanner = qrScanner(camera);
         final boolean hasTorch = camera.getCameraInfo().hasFlashUnit();
         bound.scanTorch.setVisibility(hasTorch ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * Only QR codes are decoded. ML Kit also suggests a zoom when a code is seen but too small to
+     * read, as a projected code at the back of the room is, and the camera follows it.
+     */
+    @NonNull
+    private BarcodeScanner qrScanner(@NonNull Camera bound) {
+        if (scanner != null) {
+            scanner.close();
+        }
+        final ZoomState zoom = bound.getCameraInfo().getZoomState().getValue();
+        final float maxZoom = zoom != null ? zoom.getMaxZoomRatio() : 1f;
+        final BarcodeScannerOptions.Builder options =
+                new BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE);
+        if (maxZoom > 1f) {
+            options.setZoomSuggestionOptions(
+                    new ZoomSuggestionOptions.Builder(
+                                    ratio -> {
+                                        bound.getCameraControl().setZoomRatio(ratio);
+                                        return true;
+                                    })
+                            .setMaxSupportedZoomRatio(maxZoom)
+                            .build());
+        }
+        return BarcodeScanning.getClient(options.build());
     }
 
     /** Hands one frame to ML Kit. The frame is closed when ML Kit has finished with it. */

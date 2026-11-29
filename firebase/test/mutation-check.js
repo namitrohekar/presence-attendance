@@ -118,7 +118,7 @@ const MUTATIONS = [
   ['token readable by signed-in users', 'tokens', 'allow create: if signedIn()\n          && isToken(token)', 'allow get: if signedIn();\n        allow create: if signedIn()\n          && isToken(token)'],
 
   // ---- attendance
-  ['token validity widened to 21 s', 'attendance-student', 'function TOKEN_VALIDITY_S() { return 20; }', 'function TOKEN_VALIDITY_S() { return 21; }'],
+  ['token validity widened to 13 s', 'attendance-student', 'function TOKEN_VALIDITY_S() { return 12; }', 'function TOKEN_VALIDITY_S() { return 13; }'],
   ['attendance without membership', 'attendance-student', '&& isMemberOf(session.courseId, uid())\n          && data.markedAt', '&& data.markedAt'],
   ['attendance with a client-chosen mark time', 'attendance-student', '&& data.markedAt == request.time\n          && inGeofence', '&& inGeofence'],
   ['attendance without the geofence', 'geofence', '&& inGeofence(session.geofence, data.lat, data.lng, data.accuracyM)', ''],

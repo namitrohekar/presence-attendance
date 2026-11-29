@@ -99,13 +99,13 @@ public final class TokenRotationTest {
     }
 
     @Test
-    public void theNextWriteStartsTwelveSecondsAfterTheAcknowledgement() {
+    public void theNextWriteStartsTheRotationAfterTheAcknowledgement() {
         rotation.start();
         time.advance(400);
         answer(true);
-        assertEquals(400 + 12_000, state().rotatesAtMs);
+        assertEquals(400 + TokenRotation.ROTATION_MS, state().rotatesAtMs);
 
-        time.advance(11_999);
+        time.advance(TokenRotation.ROTATION_MS - 1);
         assertEquals("not yet", 1, written.size());
         time.advance(1);
         assertEquals(2, written.size());
@@ -141,27 +141,23 @@ public final class TokenRotationTest {
     }
 
     @Test
-    public void aShownTokenIsBlankedTwentySecondsAfterItsWriteStarted() {
+    public void aShownTokenIsBlankedWhenItsValidityEndsCountedFromItsWriteStarting() {
         rotation.start(); // write starts at t=0
         time.advance(1_000);
         answer(true); // acknowledged at t=1000, shown
-        time.advance(12_000); // t=13000: next write starts
+        time.advance(TokenRotation.ROTATION_MS); // t=9000: next write starts
         answer(false); // and fails; the old token is still valid
         assertEquals("token1", state().token);
         assertTrue(state().reconnecting);
 
-        // Keep failing. The token must go blank at t=20000: 20 s after its write started,
-        // not 20 s after it was acknowledged.
-        time.advance(2_000);
-        answer(false);
-        time.advance(2_000);
-        answer(false);
-        time.advance(2_000); // t=19000
+        // Keep failing. The token must go blank at t=12000: its validity after its write
+        // started, not after it was acknowledged.
+        time.advance(TokenRotation.RETRY_MS); // t=11000
         answer(false);
         assertEquals("token1", state().token);
-        time.advance(999); // t=19999
+        time.advance(TokenRotation.VALIDITY_MS - 11_000 - 1); // t=11999
         assertEquals("token1", state().token);
-        time.advance(1); // t=20000
+        time.advance(1); // t=12000
         assertNull(state().token);
         assertTrue(state().reconnecting);
     }
@@ -183,7 +179,7 @@ public final class TokenRotationTest {
     public void stoppingBlanksTheQrAndIgnoresLateResults() {
         rotation.start();
         answer(true);
-        time.advance(12_000);
+        time.advance(TokenRotation.ROTATION_MS);
         assertEquals(2, written.size());
 
         rotation.stop();
@@ -207,15 +203,15 @@ public final class TokenRotationTest {
     }
 
     @Test
-    public void aSteadySessionWritesFiveTokensAMinute() {
+    public void aSteadySessionWritesEightTokensAMinute() {
         rotation.start();
-        // Just short of a full minute: the sixth write falls exactly on the 60 s mark.
+        // Each acknowledged 100 ms after its write: writes at 0, 8.1, 16.2 ... 56.7 s.
         for (long t = 0; t < 59_900; t += 100) {
             if (!pending.isEmpty()) {
                 answer(true);
             }
             time.advance(100);
         }
-        assertEquals(5, written.size());
+        assertEquals(8, written.size());
     }
 }

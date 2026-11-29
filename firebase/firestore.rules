@@ -16,7 +16,7 @@ service cloud.firestore {
     // ---- Constants -------------------------------------------------------
     // Mirror of contracts/constants.json. firebase/test/constants.test.js
     // fails if any value here drifts from that file.
-    function TOKEN_VALIDITY_S() { return 20; }
+    function TOKEN_VALIDITY_S() { return 12; }
     function SESSION_MIN_MIN() { return 5; }
     function SESSION_MAX_MIN() { return 180; }
     function SESSION_SKEW_MIN() { return 1; }

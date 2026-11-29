@@ -10,10 +10,10 @@ package com.presence.attendance.core;
 public final class Constants {
 
     /** Seconds between QR rotations, counted from the previous token's server ack. */
-    public static final int ROTATION_S = 12;
+    public static final int ROTATION_S = 8;
 
     /** Seconds a token is accepted after the server stamped it. */
-    public static final int TOKEN_VALIDITY_S = 20;
+    public static final int TOKEN_VALIDITY_S = 12;
 
     public static final int SESSION_MIN_MIN = 5;
     public static final int SESSION_MAX_MIN = 180;

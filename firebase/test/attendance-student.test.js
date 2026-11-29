@@ -38,7 +38,7 @@ describe('INV-6 LIVE mark', () => {
     expect(stored.markedAt.toMillis()).toBeGreaterThan(Date.now() - MINUTE);
   });
 
-  test('a token that is 19.9 s old is still accepted', async () => {
+  test('a token that is 11.9 s old is still accepted', async () => {
     // Only meaningful if the request reaches the rules inside the remaining
     // 100 ms, so a slow attempt is retried instead of being counted.
     const db = t.as(STUDENT);
@@ -46,7 +46,7 @@ describe('INV-6 LIVE mark', () => {
     for (let attempt = 1; ; attempt += 1) {
       await t.reset();
       const seededAt = Date.now();
-      await t.seed({ [tokenPath()]: { validFrom: at(seededAt - 19900) } });
+      await t.seed({ [tokenPath()]: { validFrom: at(seededAt - 11900) } });
       const accepted = await h.submit(ref(db), h.liveMark()).then(
         () => true,
         () => false,
@@ -61,8 +61,8 @@ describe('INV-6 LIVE mark', () => {
     }
   });
 
-  test('denied: a token that is 20.1 s old', async () => {
-    await t.seed({ [tokenPath()]: { validFrom: h.ago(20100) } });
+  test('denied: a token that is 12.1 s old', async () => {
+    await t.seed({ [tokenPath()]: { validFrom: h.ago(12100) } });
     await assertFails(h.submit(ref(t.as(STUDENT)), h.liveMark()));
   });
 
@@ -163,14 +163,14 @@ describe('INV-6 QUEUED mark', () => {
 
   test.each([
     ['exactly when the token became valid', 0],
-    ['19.9 s after the token became valid', 19900],
+    ['11.9 s after the token became valid', 11900],
   ])('a scan %s is accepted', async (_, offsetMs) => {
     await assertSucceeds(h.submit(ref(t.as(STUDENT)), scanned(offsetMs)));
   });
 
   test.each([
-    ['20 s after the token became valid', 20000],
-    ['20.1 s after the token became valid', 20100],
+    ['12 s after the token became valid', 12000],
+    ['12.1 s after the token became valid', 12100],
     ['0.1 s before the token became valid', -100],
   ])('denied: a scan %s', async (_, offsetMs) => {
     await assertFails(h.submit(ref(t.as(STUDENT)), scanned(offsetMs)));

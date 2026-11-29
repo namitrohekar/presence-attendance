@@ -35,7 +35,7 @@ the only verifier and the server clock is the only clock.
 - A mark is one document, `attendance/{sessionId}_{studentId}`. Its id makes a
   second mark for the same student and session impossible.
 - The rules accept a mark only if: the writer is that student, enrolled in the
-  course, the token they scanned was issued less than 20 seconds ago by the
+  course, the token they scanned was issued less than 12 seconds ago by the
   server's clock, the session is live, and their coordinates fall inside the
   session's geofence.
 - One phone can mark only one student in a session: the mark is written
